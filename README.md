@@ -74,6 +74,10 @@ You need Node 22, a free [Supabase](https://supabase.com) project, and the **Exp
 
 ## Testing on your phone (Stages 2–3)
 
+**The quick way:** create an account, then tap **Plan my week** on Home. Add your habits (name, how often,
+how long) and this week's goals (what, and how much time), plus busy times like school. Everything goes
+straight into your planner — weekly goals are spread across the days left — and Planner → Week shows it.
+
 1. Create an account; enter the code from the email.
 2. **Goals:** create three goals, then hold and drag to reorder them. While creating a goal you can add its
    milestones (the markers along the way) with dates; the goal then shows them on a roadmap line with today

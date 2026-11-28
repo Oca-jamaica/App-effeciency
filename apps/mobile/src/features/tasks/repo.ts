@@ -25,6 +25,7 @@ export const taskInput = z
     parent_task_id: z.string().uuid().nullable().optional(),
     project_id: z.string().uuid().nullable().optional(),
     recurrence_rule: z.string().max(200).nullable().optional(),
+    spread_until_due: z.boolean().default(false),
   })
   .refine((t) => !t.due_time || t.due_date, { message: 'Set a date for the deadline', path: ['due_date'] })
   .refine(
@@ -87,6 +88,7 @@ export async function createTask(store: Store, input: TaskInput, origin: TaskEve
       parent_task_id: v.parent_task_id ?? null,
       project_id: v.project_id ?? null,
       recurrence_rule: v.recurrence_rule ?? null,
+      spread_until_due: v.spread_until_due,
       rank,
     });
     await logEvent(tx, task.id, 'created', null, { status }, origin);
@@ -130,6 +132,7 @@ export async function updateTask(store: Store, id: string, input: Partial<TaskIn
     milestone_id: merged.milestone_id ?? null,
     project_id: merged.project_id ?? null,
     recurrence_rule: merged.recurrence_rule ?? null,
+    spread_until_due: merged.spread_until_due,
   };
   if (input.status && current.status !== 'completed' && current.status !== 'cancelled') changes.status = input.status;
   // An inbox item that has been given a plan leaves the inbox automatically.
@@ -179,7 +182,7 @@ export async function completeTask(store: Store, id: string, today: string): Pro
     if (!next) return null;
     const shift = (d: string | null) => (d ? next : null);
     const nextTask = await tx.insert<Task>('tasks', {
-      ...pick(task, ['title', 'description', 'category_id', 'priority', 'due_time', 'estimated_minutes', 'splittable', 'min_chunk_minutes', 'preferred_window', 'goal_id', 'milestone_id', 'project_id', 'recurrence_rule', 'rank']),
+      ...pick(task, ['title', 'description', 'category_id', 'priority', 'due_time', 'estimated_minutes', 'splittable', 'min_chunk_minutes', 'preferred_window', 'goal_id', 'milestone_id', 'project_id', 'recurrence_rule', 'rank', 'spread_until_due']),
       status: 'planned',
       due_date: shift(task.due_date),
       do_date: task.due_date ? null : next,

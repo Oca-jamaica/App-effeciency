@@ -11,11 +11,16 @@ import {
   isReplaceable,
   localToUtc,
   parseTime,
+  enumerateDates,
+  advanceCarry,
+  applyCarry,
+  emptyCarry,
   planDay,
   utcToLocalDate,
   utcToLocalMinutes,
   type AvailabilityWindow,
   type ExistingBlock,
+  type PlanCarry,
   type PlanInput,
   type PlanResult,
   type SchedulableHabit,
@@ -86,7 +91,32 @@ export async function blocksForDay(store: Store, date: string): Promise<Schedule
   return store.list<ScheduleBlock>('schedule_blocks', { where: 'block_date = ?', params: [date], orderBy: 'starts_at' });
 }
 
-export async function buildPlanInput(store: Store, date: string, now: number, ctx?: UserContext): Promise<PlanInput> {
+/**
+ * The scheduler's input for one day. With `carry` (from planDays), work planned on earlier preview days
+ * comes from the carry instead of from saved blocks.
+ */
+/**
+ * Minutes of work recorded against each task: finished blocks without their own timer session, plus every
+ * completed focus session (a block timed with the focus timer is counted once, through its session).
+ */
+export async function recordedMinutesByTask(store: Store, taskIds?: readonly string[]): Promise<Map<string, number>> {
+  const filter = taskIds ? ` WHERE task_id IN (${taskIds.map(() => '?').join(',') || "''"})` : '';
+  const rows = await store.query<{ task_id: string; minutes: number }>(
+    `SELECT task_id, SUM(minutes) AS minutes FROM (
+       SELECT b.task_id, COALESCE(b.actual_minutes, CAST((julianday(b.ends_at) - julianday(b.starts_at)) * 1440 AS INTEGER)) AS minutes
+       FROM schedule_blocks b
+       WHERE b.deleted_at IS NULL AND b.status IN ('done','partial') AND b.task_id IS NOT NULL
+         AND NOT EXISTS (SELECT 1 FROM focus_sessions f WHERE f.schedule_block_id = b.id AND f.deleted_at IS NULL AND f.status = 'completed')
+       UNION ALL
+       SELECT task_id, duration_seconds / 60 FROM focus_sessions
+       WHERE deleted_at IS NULL AND status = 'completed' AND task_id IS NOT NULL
+     )${filter} GROUP BY task_id`,
+    taskIds ? [...taskIds] : [],
+  );
+  return new Map(rows.map((r) => [r.task_id, Math.round(r.minutes)]));
+}
+
+export async function buildPlanInput(store: Store, date: string, now: number, ctx?: UserContext, carry?: PlanCarry): Promise<PlanInput> {
   const c = ctx ?? (await loadUserContext(store));
   const prefs = schedulerPrefs(c.prefs);
   const horizonDays = 7;
@@ -96,7 +126,7 @@ export async function buildPlanInput(store: Store, date: string, now: number, ct
     activeGoalRanks(store),
     blocksForDay(store, date),
     occurrencesInRange(store, date, addDays(date, horizonDays), c.timeZone),
-    habitsForDay(store, date, c.weekStartsOn),
+    habitsForDay(store, date, c.weekStartsOn, carry?.habitDates),
   ]);
   const inboxClause = c.prefs?.schedule_inbox_with_deadline === false ? '' : " OR (status = 'inbox' AND due_date IS NOT NULL)";
   const tasks = await store.list<Task>('tasks', {
@@ -112,23 +142,9 @@ export async function buildPlanInput(store: Store, date: string, now: number, ct
     );
     for (const m of ms) if (m.deadline && m.status === 'open') milestoneDeadlines.set(m.id, m.deadline);
   }
-  // Work already recorded against each task (finished or partly finished blocks).
-  const recorded = new Map<string, number>();
-  if (tasks.length) {
-    // Finished blocks without their own timer session, plus every completed focus session for the task
-    // (a block timed with the focus timer is counted once, through its session).
-    const rows = await store.query<{ task_id: string; minutes: number }>(
-      `SELECT task_id, SUM(minutes) AS minutes FROM (
-         SELECT b.task_id, COALESCE(b.actual_minutes, CAST((julianday(b.ends_at) - julianday(b.starts_at)) * 1440 AS INTEGER)) AS minutes
-         FROM schedule_blocks b
-         WHERE b.deleted_at IS NULL AND b.status IN ('done','partial') AND b.task_id IS NOT NULL
-           AND NOT EXISTS (SELECT 1 FROM focus_sessions f WHERE f.schedule_block_id = b.id AND f.deleted_at IS NULL AND f.status = 'completed')
-         UNION ALL
-         SELECT task_id, duration_seconds / 60 FROM focus_sessions
-         WHERE deleted_at IS NULL AND status = 'completed' AND task_id IS NOT NULL
-       ) GROUP BY task_id`,
-    );
-    for (const r of rows) recorded.set(r.task_id, Math.round(r.minutes));
+  // Work already recorded against each task (finished or partly finished blocks, focus sessions).
+  const recorded = tasks.length ? await recordedMinutesByTask(store) : new Map<string, number>();
+  if (tasks.length && !carry) {
     // Work already planned on earlier days of the horizon counts too, so previews of future days never
     // double-book a task that today's plan already covers.
     const planned = await store.query<{ task_id: string; minutes: number }>(
@@ -158,6 +174,7 @@ export async function buildPlanInput(store: Store, date: string, now: number, ct
     milestoneDeadline: t.milestone_id ? milestoneDeadlines.get(t.milestone_id) ?? null : null,
     contextWindow: t.category_id ? catWindow.get(t.category_id) ?? null : null,
     createdAt: t.created_at,
+    spreadUntilDue: !!t.spread_until_due,
   }));
   const habits: SchedulableHabit[] = habitDay
     .filter((h) => h.due && !h.log && h.habit.status === 'active')
@@ -422,3 +439,20 @@ export function describeSlot(slot: { start: number; end: number }, timeZone: str
 }
 
 export { formatHours };
+
+/**
+ * What the scheduler would plan on each day from `from` to `to` (inclusive), each day seeing what the
+ * earlier days already took. Only today's plan is ever saved; later days are previews.
+ */
+export async function planAhead(store: Store, from: string, to: string, now: number): Promise<{ date: string; plan: PlanResult }[]> {
+  if (to < from) return [];
+  const ctx = await loadUserContext(store);
+  const out: { date: string; plan: PlanResult }[] = [];
+  let carry: PlanCarry = emptyCarry();
+  for (const date of enumerateDates(from, to)) {
+    const plan = planDay(applyCarry(await buildPlanInput(store, date, now, ctx, carry), carry));
+    carry = advanceCarry(carry, date, plan);
+    out.push({ date, plan });
+  }
+  return out;
+}

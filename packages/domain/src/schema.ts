@@ -203,6 +203,7 @@ export const SYNCED_TABLES: readonly TableDef[] = [
     'completed_at timestamptz?',
     'rank text',
     'project_id uuid?',
+    'spread_until_due bool?',
   ]),
   table('task_events', [
     'task_id uuid',

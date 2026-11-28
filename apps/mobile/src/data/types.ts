@@ -195,6 +195,8 @@ export interface Task extends BaseRow {
   completed_at: string | null;
   rank: string;
   project_id: string | null;
+  /** A weekly goal: the scheduler spreads the work evenly over the days left until it's due. */
+  spread_until_due: boolean | null;
 }
 
 export interface TaskEvent extends BaseRow {

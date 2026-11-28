@@ -310,3 +310,16 @@ Known limitations:
   already treated it as an obstacle; `features/settings/blocked.test.ts` checks this end to end), and is shown
   on Home and in the Planner day view.
 
+### Plan my week (requested: "simpler — habits, this week's goals, straight into my planner")
+
+- **One screen** (`features/week/PlanWeekScreen.tsx`, Home → *Plan my week*): habits with three choices
+  (name, how often, how long; one-tap ideas), this or next week's goals (what, how much time, optional
+  finish-by day), busy times, and the resulting week. Everything is saved as ordinary habits, tasks and
+  blocked time, so the rest of the app works with it unchanged.
+- **Weekly goals spread out.** Tasks can be `spread_until_due` (`supabase/migrations/20261128000005_weekly_goals.sql`):
+  the scheduler gives them an even share of the remaining time each day (sessions of at least 30 minutes)
+  instead of front-loading them, and plans whatever is left on the due date.
+- **Week preview without double-booking.** `planDays` / `applyCarry` / `advanceCarry` in the scheduler plan
+  consecutive days, each seeing what earlier days took; habits with weekly targets spread out too. The
+  Planner's week view and the plan screen show this; only today's plan is saved.
+

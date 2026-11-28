@@ -1,7 +1,7 @@
 /** Bridges the preview's records to the real ASCEND domain logic (the same code the mobile app runs). */
 import {
-  DEFAULT_SCHEDULER_PREFS, addDays, consistency, findFreeSlot, goalProgress, isHabitDue, isReplaceable, localToUtc, parseTime, planDay, runs,
-  type ExistingBlock, type HabitRule, type PlanInput, type PlanResult, type Progress,
+  DEFAULT_SCHEDULER_PREFS, addDays, consistency, enumerateDates, findFreeSlot, goalProgress, isHabitDue, isReplaceable, localToUtc, parseTime, planDay, planDays, runs, utcToLocalDate,
+  type ExistingBlock, type HabitRule, type PlanCarry, type PlanInput, type PlanResult, type Progress,
 } from '../../../packages/domain/src/index.ts';
 import { TZ, eventInstants, occursOn, store, uid, type Block, type CalEvent, type Goal, type Habit, type Task } from './store.ts';
 
@@ -13,7 +13,8 @@ export function habitEntries(habitId: string) {
   return store.all('hlog').filter((l) => l.habitId === habitId).map((l) => ({ logDate: l.date, status: l.status }));
 }
 
-export function habitDay(date: string) {
+/** Each habit's state on a date. `assumeDone` adds days a habit is already planned on (for previews). */
+export function habitDay(date: string, assumeDone?: ReadonlyMap<string, readonly string[]>) {
   return store
     .all('habit')
     .filter((h) => h.status !== 'archived')
@@ -21,7 +22,8 @@ export function habitDay(date: string) {
     .map((habit) => {
       const entries = habitEntries(habit.id);
       const log = store.get<import('./store.ts').HabitLog>(`${habit.id}_${date}`) ?? null;
-      const due = isHabitDue(habitRule(habit), date, entries.filter((e) => e.logDate !== date));
+      const assumed = (assumeDone?.get(habit.id) ?? []).map((d) => ({ logDate: d, status: 'done' as const }));
+      const due = isHabitDue(habitRule(habit), date, [...entries, ...assumed].filter((e) => e.logDate !== date));
       return { habit, due, log, c30: consistency(habitRule(habit), entries, date, 30), runs: runs(habitRule(habit), entries, date) };
     });
 }
@@ -63,20 +65,25 @@ export function blocksOn(date: string): Block[] {
   return store.all('block').filter((b) => b.date === date).sort((a, b) => a.start - b.start);
 }
 
-export function buildInput(date: string, now: number): PlanInput {
-  const p = store.prefs();
-  const goals = store.all('goal').filter((g) => g.status === 'active').sort((a, b) => a.rank - b.rank);
-  const goalRank = new Map(goals.map((g, i) => [g.id, { rank: i + 1, title: g.title }]));
-  const milestones = new Map(store.all('milestone').map((m) => [m.id, m]));
-  const parents = new Set<string>();
+/** Time recorded against each task: focus sessions, plus done blocks that no session already covers. */
+export function recordedMinutesByTask(): Map<string, number> {
   const doneMinutes = new Map<string, number>();
-  // Time recorded against a task: focus sessions, plus done blocks that no session already covers.
   const sessions = store.all('focus').filter((s) => s.status === 'completed' && s.taskId);
   const covered = new Set(sessions.map((s) => s.blockId).filter(Boolean));
   for (const b of store.all('block')) {
     if (b.taskId && b.status === 'done' && !covered.has(b.id)) doneMinutes.set(b.taskId, (doneMinutes.get(b.taskId) ?? 0) + Math.round((b.end - b.start) / 60_000));
   }
   for (const s of sessions) doneMinutes.set(s.taskId!, (doneMinutes.get(s.taskId!) ?? 0) + Math.round(s.seconds / 60));
+  return doneMinutes;
+}
+
+export function buildInput(date: string, now: number, carry?: PlanCarry): PlanInput {
+  const p = store.prefs();
+  const goals = store.all('goal').filter((g) => g.status === 'active').sort((a, b) => a.rank - b.rank);
+  const goalRank = new Map(goals.map((g, i) => [g.id, { rank: i + 1, title: g.title }]));
+  const milestones = new Map(store.all('milestone').map((m) => [m.id, m]));
+  const parents = new Set<string>();
+  const doneMinutes = recordedMinutesByTask();
   const tasks = store
     .all('task')
     .filter((t) => (t.status === 'planned' || t.status === 'in_progress' || (t.status === 'inbox' && t.due)) && !parents.has(t.id))
@@ -97,8 +104,9 @@ export function buildInput(date: string, now: number): PlanInput {
       milestoneDeadline: t.milestoneId ? (milestones.get(t.milestoneId)?.done ? null : milestones.get(t.milestoneId)?.deadline ?? null) : null,
       contextWindow: null,
       createdAt: t.createdAt,
+      spreadUntilDue: !!t.spread,
     }));
-  const habits = habitDay(date)
+  const habits = habitDay(date, carry?.habitDates)
     .filter((h) => h.due && !h.log && h.habit.status === 'active')
     .map((h) => ({ id: h.habit.id, name: h.habit.name, durationMinutes: h.habit.duration, preferredWindow: h.habit.window, preferredTimeMinutes: h.habit.time ? parseTime(h.habit.time) : null, rank: String(h.habit.rank).padStart(6, '0') }));
   const events = [];
@@ -157,8 +165,19 @@ export function replanToday(date: string, now: number): PlanResult {
   return plan;
 }
 
+/**
+ * What the scheduler would plan on each day from `from` to `to`, each day seeing what the earlier days
+ * already took (so nothing appears twice). Only today's plan is ever saved; later days are previews.
+ */
+export function planAhead(from: string, to: string, now: number): { date: string; plan: PlanResult }[] {
+  if (to < from) return [];
+  return planDays(enumerateDates(from, to), (date, carry) => buildInput(date, now, carry));
+}
+
 export function previewDay(date: string, now: number): PlanResult {
-  return planDay(buildInput(date, now));
+  const today = utcToLocalDate(now, TZ);
+  if (date <= today) return planDay(buildInput(date, now));
+  return planAhead(today, date, now).at(-1)!.plan;
 }
 
 export function laterTodaySlot(date: string, now: number, minutes: number) {

@@ -79,6 +79,11 @@ function assertInvariants(inp: PlanInput, plan: PlanResult): void {
   // Every candidate task is either placed in full or reported.
   for (const t of inp.tasks) {
     if (t.doDate && t.doDate > inp.date) continue;
+    if (t.spreadUntilDue && t.dueDate && t.dueDate > inp.date) {
+      // Spread-out work only gets today's share; it must still get something or be reported.
+      assert.ok(placed.some((b) => b.taskId === t.id) || plan.unscheduled.some((u) => u.id === t.id), `spread task ${t.id} placed or reported`);
+      continue;
+    }
     const scheduled = placed.filter((b) => b.taskId === t.id).reduce((s, b) => s + (b.end - b.start) / MINUTE, 0);
     const reported = plan.unscheduled.find((u) => u.id === t.id);
     const need = (t.estimatedMinutes ?? inp.prefs.defaultTaskMinutes) - t.recordedMinutes;
@@ -345,4 +350,44 @@ test('property: 300 random days satisfy every invariant', () => {
     assertInvariants(inp, plan);
     assert.deepEqual(planDay(inp), plan, `deterministic (seed ${seed})`);
   }
+});
+
+// ───────────────────────────── weekly goals & several days ─────────────────────────────
+
+const taskMinutesIn = (plan: PlanResult, id: string) => plan.blocks.filter((b) => b.taskId === id).reduce((s, b) => s + (b.end - b.start) / MINUTE, 0);
+
+test('a weekly goal is spread over the days left instead of crammed into today', () => {
+  // Tuesday; due Sunday → 6 days including today.
+  const weekly = task('rev', { estimatedMinutes: 180, splittable: true, dueDate: addDays(DATE, 5), spreadUntilDue: true });
+  const inp = input({ tasks: [weekly] });
+  const plan = planDay(inp);
+  assertInvariants(inp, plan);
+  assert.equal(taskMinutesIn(plan, 'rev'), 30, '180 minutes over 6 days is 30 a day');
+  // Without spreading, the scheduler does it all as early as it can.
+  assert.equal(taskMinutesIn(planDay(input({ tasks: [{ ...weekly, spreadUntilDue: false }] })), 'rev'), 180);
+  // On the due date, whatever is left is planned.
+  const last = planDay(input({ date: addDays(DATE, 5), now: at(6, 0, addDays(DATE, 5)), tasks: [{ ...weekly, recordedMinutes: 120 }] }));
+  assert.equal(taskMinutesIn(last, 'rev'), 60);
+  // Small amounts still get a sensible session, never a 5-minute sliver.
+  assert.equal(taskMinutesIn(planDay(input({ tasks: [{ ...weekly, estimatedMinutes: 45 }] })), 'rev'), 30);
+});
+
+test('planDays: a week preview never plans the same work twice and spreads weekly habits', async () => {
+  const { planDays } = await import('./scheduler.ts');
+  const { isHabitDue } = await import('./habits.ts');
+  const dates = Array.from({ length: 6 }, (_, i) => addDays(DATE, i));
+  const weekly = task('rev', { estimatedMinutes: 180, splittable: true, dueDate: dates[5]!, spreadUntilDue: true });
+  const essay = task('essay', { estimatedMinutes: 120, splittable: true, dueDate: dates[2]! });
+  const rule = { frequencyKind: 'times_per_week' as const, daysOfWeek: null, timesPerPeriod: 3, intervalDays: null, startDate: '2026-11-01', endDate: null, status: 'active' as const, pausedUntil: null };
+  const week = planDays(dates, (date, carry) => {
+    const logs = (carry.habitDates.get('gym') ?? []).map((d) => ({ logDate: d, status: 'done' as const }));
+    const habits = isHabitDue(rule, date, logs) ? [{ id: 'gym', name: 'Gym', durationMinutes: 60, preferredWindow: 'evening' as const, preferredTimeMinutes: null, rank: 'a' }] : [];
+    return input({ date, now: at(6, 0, date), tasks: [weekly, essay], habits });
+  });
+  const total = (id: string) => week.reduce((s, d) => s + taskMinutesIn(d.plan, id), 0);
+  assert.equal(total('rev'), 180, 'the weekly goal is planned exactly once in total');
+  assert.equal(total('essay'), 120, 'a normal task is not repeated on later days');
+  assert.ok(week.filter((d) => taskMinutesIn(d.plan, 'rev') > 0).length >= 5, 'spread over most of the week');
+  const gymDays = week.filter((d) => d.plan.blocks.some((b) => b.habitId === 'gym')).length;
+  assert.equal(gymDays, 3, 'a 3-times-a-week habit appears three times');
 });

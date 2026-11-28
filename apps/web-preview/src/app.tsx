@@ -15,6 +15,7 @@ import {
 import {
   COLLS, CollectionScreen, FocusPane, ProjectDetail, ProjectForm, ProjectList, SkillDetail, SocialPane, Stage4Insights, TrainingPane, WorkoutDetail, getTimer, stage4Examples, startFocus,
 } from './stage4.tsx';
+import { BlockedSheet, PlanWeek, WeekCard, WeekDays, dayNames } from './week.tsx';
 
 declare const React: typeof import('react');
 declare const ReactDOM: { createRoot(el: Element): { render(node: import('react').ReactNode): void } };
@@ -105,9 +106,9 @@ function Home() {
       {empty ? (
         <div className="card welcome">
           <h2>Welcome to ASCEND</h2>
-          <p>Add your goals, habits, commitments and tasks. ASCEND plans a realistic day around them — with breaks and free time protected — and adjusts when things change.</p>
+          <p>Start simple: add your habits and what you want to get done this week. ASCEND puts it all into your planner, around school and your free time, and adjusts when things change.</p>
           <div className="btn-row">
-            <Btn onClick={nav.capture}>Capture your first task</Btn>
+            <Btn onClick={() => nav.open({ type: 'week', id: '' })}>Plan my week</Btn>
             <Btn kind="secondary" onClick={() => { const ex = exampleRecords(today); store.save(...ex, ...stage4Examples(today, ex.filter((r) => r.kind === 'task').map((r) => r.id))); toast('Example week loaded. Clear it any time from Profile.'); }}>Try an example week</Btn>
           </div>
         </div>
@@ -142,6 +143,8 @@ function Home() {
               <p className="muted">{work.length ? 'Nothing else planned today. The rest of the day is yours.' : 'Nothing planned yet. Add tasks with estimates and ASCEND will fit them around your commitments.'}</p>
             )}
           </div>
+
+          <WeekCard />
 
           {plan?.warnings.map((w) => <div key={w.code} className="card warn-card">{w.message}</div>)}
           {missed.map((b) => (
@@ -751,10 +754,14 @@ type PlannerSub = 'calendar' | 'tasks' | 'focus' | 'training' | 'social';
 // Sub-tabs are remembered while the page is open, so coming back from a detail screen lands where you were.
 let lastPlannerSub: PlannerSub = 'calendar';
 let lastGoalsSub: 'goals' | 'habits' | 'projects' = 'goals';
+let lastCalendarMode: 'day' | 'week' = 'day';
 function PlannerTab({ initial }: { initial?: string }) {
   useData();
   const nav = useNav();
-  const [tab, setTabState] = useState<PlannerSub>((['calendar', 'tasks', 'focus', 'training', 'social'] as const).find((t) => t === initial) ?? lastPlannerSub);
+  const [tab, setTabState] = useState<PlannerSub>(() => {
+    if (initial === 'week') { lastCalendarMode = 'week'; return 'calendar'; }
+    return (['calendar', 'tasks', 'focus', 'training', 'social'] as const).find((t) => t === initial) ?? lastPlannerSub;
+  });
   const setTab = (t: PlannerSub) => { lastPlannerSub = t; setTabState(t); };
   useEffect(() => { lastPlannerSub = tab; }, [tab]);
   const [eventForm, setEventForm] = useState<CalEvent | 'new' | 'social' | null>(null);
@@ -776,7 +783,9 @@ function PlannerTab({ initial }: { initial?: string }) {
 function CalendarPane({ onEvent }: { onEvent: (e: CalEvent) => void }) {
   const today = todayStr();
   const now = useNow();
-  const [mode, setMode] = useState<'day' | 'week'>('day');
+  const [mode, setModeState] = useState<'day' | 'week'>(lastCalendarMode);
+  const setMode = (m: 'day' | 'week') => { lastCalendarMode = m; setModeState(m); };
+  const nav = useNav();
   const [date, setDate] = useState(today);
   const p = store.prefs();
   const dayStartH = Math.floor(parseTime(p.dayStart) / 60);
@@ -814,13 +823,10 @@ function CalendarPane({ onEvent }: { onEvent: (e: CalEvent) => void }) {
           </div>
         </>
       ) : (
-        <div className="group">
-          {Array.from({ length: 7 }, (_, i) => addDays(ws, i)).map((d) => {
-            const evs = eventsOn(d);
-            const due = store.all('task').filter((t) => t.due === d && t.status !== 'completed' && t.status !== 'cancelled');
-            return <Row key={d} lead={<span className={`wd${d === today ? ' accent' : ''}`}>{dateLabel(d, { weekday: 'short' })}<br /><strong>{Number(d.slice(8))}</strong></span>} title={evs.length ? evs.map((o) => `${clock(o.start)} ${o.event.title}`).join(' · ') : 'Free'} sub={due.length ? `Due: ${due.map((t) => t.title).join(', ')}` : null} onClick={() => { setDate(d); setMode('day'); }} />;
-          })}
-        </div>
+        <>
+          <Btn kind="secondary" onClick={() => nav.open({ type: 'week', id: '' })}>Plan my week</Btn>
+          <WeekDays from={ws} to={addDays(ws, 6)} onDay={(d) => { setDate(d); setMode('day'); }} />
+        </>
       )}
     </>
   );
@@ -1101,58 +1107,6 @@ function ProfileTab() {
   );
 }
 
-function dayNames(days: number[]): string {
-  const set = new Set(days);
-  if (set.size === 7) return 'Every day';
-  if (set.size === 5 && [1, 2, 3, 4, 5].every((d) => set.has(d))) return 'Weekdays';
-  if (set.size === 2 && set.has(0) && set.has(6)) return 'Weekends';
-  return DAYS.filter((d) => set.has(d.value)).map((d) => d.label).join(', ');
-}
-
-const BLOCKED_PRESETS: Omit<BlockedArea, 'id'>[] = [
-  { label: 'Morning routine', days: [0, 1, 2, 3, 4, 5, 6], from: '06:30', to: '08:00' },
-  { label: 'School', days: [1, 2, 3, 4, 5], from: '08:30', to: '15:30' },
-  { label: 'Commute', days: [1, 2, 3, 4, 5], from: '15:30', to: '16:15' },
-  { label: 'Dinner', days: [0, 1, 2, 3, 4, 5, 6], from: '18:30', to: '19:15' },
-  { label: 'Wind down', days: [0, 1, 2, 3, 4, 5, 6], from: '21:30', to: '22:30' },
-];
-
-function BlockedSheet({ area, onClose }: { area?: BlockedArea; onClose: () => void }) {
-  const toast = useToast();
-  const [label, setLabel] = useState(area?.label ?? '');
-  const [days, setDays] = useState<number[]>(area?.days ?? [1, 2, 3, 4, 5]);
-  const [from, setFrom] = useState(area?.from ?? '08:30');
-  const [to, setTo] = useState(area?.to ?? '15:30');
-  const [error, setError] = useState<string | null>(null);
-  const preset = BLOCKED_PRESETS.find((x) => x.label === label)?.label ?? null;
-  const save = () => {
-    if (!label.trim()) return setError('Give it a name, like School or Morning routine');
-    if (!days.length) return setError('Choose at least one day');
-    if (!from || !to || to <= from) return setError('The end must be after the start');
-    const p = store.prefs();
-    const rec: BlockedArea = { id: area?.id ?? uid(), label: label.trim().slice(0, 60), days, from, to };
-    store.save({ ...p, blocked: area ? p.blocked.map((x) => (x.id === area.id ? rec : x)) : [...p.blocked, rec] });
-    toast(`${rec.label} blocked out. Your plan works around it.`);
-    onClose();
-  };
-  return (
-    <Sheet title={area ? 'Edit blocked time' : 'Block out time'} onClose={onClose} footer={<Btn full onClick={save}>Save</Btn>}>
-      {!area ? (
-        <div className="field">
-          <span className="field-label">Quick start</span>
-          <Chips value={preset} onChange={(v) => { const x = BLOCKED_PRESETS.find((b) => b.label === v); if (x) { setLabel(x.label); setDays(x.days); setFrom(x.from); setTo(x.to); setError(null); } }} options={BLOCKED_PRESETS.map((x) => ({ value: x.label, label: x.label }))} />
-        </div>
-      ) : null}
-      <Field label="Name" error={error}><input id="blocked-label" className="input" maxLength={60} placeholder="School, Morning routine, Commute…" value={label} onChange={(e) => setLabel(e.target.value)} /></Field>
-      <div className="field"><span className="field-label">Days</span><Chips value={days} onChange={(d) => setDays((cur) => (cur.includes(d) ? cur.filter((x) => x !== d) : [...cur, d]))} options={DAYS} /></div>
-      <div className="grid2">
-        <Field label="From"><input id="blocked-from" className="input" type="time" value={from} onChange={(e) => setFrom(e.target.value)} /></Field>
-        <Field label="To"><input id="blocked-to" className="input" type="time" value={to} onChange={(e) => setTo(e.target.value)} /></Field>
-      </div>
-    </Sheet>
-  );
-}
-
 function applyTheme(theme: Prefs['theme']) {
   if (theme === 'system') document.documentElement.removeAttribute('data-theme');
   else document.documentElement.setAttribute('data-theme', theme);
@@ -1179,6 +1133,13 @@ function App() {
   const [toastState, setToastState] = useState<{ id: number; msg: string; undo?: () => void } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => { applyTheme(store.prefs().theme); }, [store.prefs().theme]);
+  // Keep today's saved plan current whichever screen made the change (it only writes what changed).
+  const version = store.getVersion();
+  useEffect(() => {
+    if (!store.ready) return;
+    const t = setTimeout(() => replanToday(todayStr(), Date.now()), 300);
+    return () => clearTimeout(t);
+  }, [version, store.ready]);
   useEffect(() => {
     const onHash = () => { const t = TABS.find((x) => `#${x.value}` === location.hash); if (t) { setTab(t.value); setRoute(null); } };
     window.addEventListener('hashchange', onHash);
@@ -1192,6 +1153,7 @@ function App() {
   const go = (t: Tab) => { setTab(t); setRoute(null); try { history.replaceState(null, '', `#${t}`); } catch { /* sandboxed */ } window.scrollTo(0, 0); };
   const back = () => setRoute(null);
   const content = route?.type === 'goal' ? <GoalDetail id={route.id} onBack={back} />
+    : route?.type === 'week' ? <PlanWeek onBack={back} />
     : route?.type === 'project' ? <ProjectDetail id={route.id} onBack={back} />
     : route?.type === 'workout' ? <WorkoutDetail id={route.id} onBack={back} />
     : route?.type === 'skill' ? <SkillDetail id={route.id} onBack={back} />

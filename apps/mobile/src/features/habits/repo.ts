@@ -170,7 +170,11 @@ export interface HabitToday {
 }
 
 /** Habits for a given day: what's due, what's already logged, and recent consistency. */
-export async function habitsForDay(store: Store, date: string, weekStartsOn = 1): Promise<HabitToday[]> {
+/**
+ * Each habit's state on a date. `assumeDone` lists days a habit is already planned on earlier in a
+ * preview, so weekly targets spread out instead of repeating every day.
+ */
+export async function habitsForDay(store: Store, date: string, weekStartsOn = 1, assumeDone?: ReadonlyMap<string, readonly string[]>): Promise<HabitToday[]> {
   const habits = await store.list<Habit>('habits', { where: "status != 'archived'", orderBy: 'rank COLLATE BINARY' });
   if (!habits.length) return [];
   const logs = await store.list<HabitLog>('habit_logs', {
@@ -182,9 +186,10 @@ export async function habitsForDay(store: Store, date: string, weekStartsOn = 1)
   return habits.map((habit) => {
     const hl = byHabit.get(habit.id) ?? [];
     const entries = hl.map((l) => ({ logDate: l.log_date, status: l.status }));
+    const assumed = (assumeDone?.get(habit.id) ?? []).map((d) => ({ logDate: d, status: 'done' as const }));
     const rule = toRule(habit);
     const todayLog = hl.find((l) => l.log_date === date) ?? null;
-    const dueIgnoringLog = isHabitDue(rule, date, entries.filter((e) => e.logDate !== date), weekStartsOn);
+    const dueIgnoringLog = isHabitDue(rule, date, [...entries, ...assumed].filter((e) => e.logDate !== date), weekStartsOn);
     return { habit, due: dueIgnoringLog, log: todayLog, consistency30: consistency(rule, entries, date, 30).rate };
   });
 }

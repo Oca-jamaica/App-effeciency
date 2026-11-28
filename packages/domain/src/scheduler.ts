@@ -98,6 +98,11 @@ export interface SchedulableTask {
   /** Availability window implied by the task's category (e.g. academics → study hours). */
   contextWindow: 'study' | 'work' | 'training' | null;
   createdAt: string;
+  /**
+   * Spread the remaining work evenly over the days left until the due date (a weekly goal such as
+   * "revise 3 hours this week"), instead of doing as much as possible as early as possible.
+   */
+  spreadUntilDue?: boolean;
 }
 
 export interface SchedulableHabit {
@@ -181,6 +186,9 @@ interface Interval {
 }
 
 const STEP_MINUTES = 5;
+/** Spread-out work is planned in sessions of at least this long, in steps of SPREAD_STEP. */
+const SPREAD_MIN_SESSION = 30;
+const SPREAD_STEP = 15;
 const MIN_USEFUL_SLOT = 15 * MINUTE;
 const NAMED_WINDOWS: Record<'morning' | 'afternoon' | 'evening', [number, number]> = {
   morning: [6 * 60, 12 * 60],
@@ -541,15 +549,28 @@ export function planDay(input: PlanInput): PlanResult {
     keptMinutesByTask.set(b.taskId, (keptMinutesByTask.get(b.taskId) ?? 0) + minutes(b.end - b.start));
   }
   const candidates = input.tasks.filter((t) => !t.doDate || t.doDate <= date);
+  /** What each task still needs in total, and what it should get today (less for spread-out work). */
+  const fullNeeds = new Map<string, number>();
   const needs = new Map<string, number>();
   for (const t of candidates) {
     const estimate = t.estimatedMinutes ?? prefs.defaultTaskMinutes;
-    let need = estimate - t.recordedMinutes - (keptMinutesByTask.get(t.id) ?? 0);
+    const keptForTask = keptMinutesByTask.get(t.id) ?? 0;
+    let need = estimate - t.recordedMinutes - keptForTask;
     if (need <= 0 && !keptMinutesByTask.has(t.id) && t.recordedMinutes >= estimate) {
       // Over its estimate but not finished: plan a short finishing session rather than nothing.
       need = Math.min(estimate, Math.max(t.minChunkMinutes, 25));
     }
-    needs.set(t.id, Math.max(0, roundUpToStep(need * MINUTE, STEP_MINUTES) / MINUTE));
+    const full = Math.max(0, roundUpToStep(need * MINUTE, STEP_MINUTES) / MINUTE);
+    fullNeeds.set(t.id, full);
+    let today = full;
+    if (t.spreadUntilDue && t.dueDate && t.dueDate > date) {
+      const remainingWork = Math.max(0, estimate - t.recordedMinutes);
+      const daysLeft = diffDays(date, t.dueDate) + 1;
+      const session = Math.min(remainingWork, Math.max(t.minChunkMinutes, SPREAD_MIN_SESSION));
+      const share = Math.min(remainingWork, Math.max(session, Math.ceil(remainingWork / daysLeft / SPREAD_STEP) * SPREAD_STEP));
+      today = Math.min(full, Math.max(0, share - keptForTask));
+    }
+    needs.set(t.id, today);
   }
 
   // ── 4. Look-ahead: deadline feasibility (earliest deadline first) ──
@@ -578,7 +599,7 @@ export function planDay(input: PlanInput): PlanResult {
     let firstWarning: { due: LocalDate; need: number; cap: number } | null = null;
     for (let i = 0; i < dated.length; i++) {
       const { t, due } = dated[i] as { t: SchedulableTask; due: LocalDate };
-      cumulativeNeed += needs.get(t.id) ?? 0;
+      cumulativeNeed += fullNeeds.get(t.id) ?? 0;
       const lastIndex = Math.max(0, diffDays(date, due));
       const cap = capacity.slice(0, lastIndex + 1).reduce((s, c) => s + c, 0);
       const nextDue = dated[i + 1]?.due;
@@ -837,4 +858,59 @@ export function formatHours(totalMinutes: number): string {
   if (h === 0) return `${r}m`;
   if (r === 0) return `${h}h`;
   return `${h}h ${r}m`;
+}
+
+// ───────────────────────────── several days ─────────────────────────────
+
+export interface PlanCarry {
+  /** Minutes already planned for each task on the earlier days. */
+  taskMinutes: ReadonlyMap<string, number>;
+  /** Dates on which each habit is already planned on the earlier days. */
+  habitDates: ReadonlyMap<string, readonly LocalDate[]>;
+}
+
+/**
+ * Plans consecutive days for a preview (a week view), each day seeing the work the earlier days already
+ * took, so a task is never shown twice and weekly habits and goals spread out. `build` returns each day's
+ * input; it should treat `carry.habitDates` as if those habits were done on those days when deciding
+ * which habits are due. Nothing is saved: this only describes what the scheduler would do.
+ */
+export function planDays(dates: readonly LocalDate[], build: (date: LocalDate, carry: PlanCarry) => PlanInput): { date: LocalDate; plan: PlanResult }[] {
+  let carry = emptyCarry();
+  const out: { date: LocalDate; plan: PlanResult }[] = [];
+  for (const date of dates) {
+    const plan = planDay(applyCarry(build(date, carry), carry));
+    carry = advanceCarry(carry, date, plan);
+    out.push({ date, plan });
+  }
+  return out;
+}
+
+export function emptyCarry(): PlanCarry {
+  return { taskMinutes: new Map(), habitDates: new Map() };
+}
+
+/**
+ * Work planned on earlier days counts as done for a later one; a task fully planned already drops out
+ * (rather than getting the "finishing session" that genuinely over-running work gets).
+ */
+export function applyCarry(input: PlanInput, carry: PlanCarry): PlanInput {
+  const tasks = input.tasks.flatMap((t) => {
+    const carried = carry.taskMinutes.get(t.id) ?? 0;
+    if (!carried) return [t];
+    const left = (t.estimatedMinutes ?? input.prefs.defaultTaskMinutes) - t.recordedMinutes - carried;
+    return left > 0 ? [{ ...t, recordedMinutes: t.recordedMinutes + carried }] : [];
+  });
+  return { ...input, tasks };
+}
+
+/** The carry after a planned day: its task minutes and habit days added. */
+export function advanceCarry(carry: PlanCarry, date: LocalDate, plan: PlanResult): PlanCarry {
+  const taskMinutes = new Map(carry.taskMinutes);
+  const habitDates = new Map(carry.habitDates);
+  for (const b of [...plan.blocks, ...plan.kept.filter((k) => k.status === 'planned' || k.status === 'in_progress')]) {
+    if (b.taskId) taskMinutes.set(b.taskId, (taskMinutes.get(b.taskId) ?? 0) + minutes(b.end - b.start));
+    if (b.habitId) habitDates.set(b.habitId, [...(habitDates.get(b.habitId) ?? []), date]);
+  }
+  return { taskMinutes, habitDates };
 }

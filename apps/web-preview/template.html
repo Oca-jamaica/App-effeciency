@@ -137,6 +137,23 @@ textarea.input { resize: vertical; }
 .empty p { max-width: 300px; }
 .confirm { display: inline-flex; gap: 8px; align-items: center; }
 .detail-head { display: flex; flex-direction: column; gap: 8px; }
+.composer { gap: 12px; }
+.week-days { display: flex; flex-direction: column; gap: 8px; }
+.week-day { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+.week-day[role=button] { cursor: pointer; }
+.week-day[role=button]:hover { background: var(--pressed); }
+.week-day.is-today { border-color: var(--accent); }
+.week-items { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.wi { display: grid; grid-template-columns: 64px 1fr auto; gap: 8px; align-items: baseline; font-size: 13.5px; padding-left: 8px; border-left: 3px solid var(--accent); }
+.wi-habit { border-left-color: var(--good); }
+.wi-event { border-left-color: var(--text-3); color: var(--text-2); }
+.wi-blocked { border-left: 3px dashed var(--border); color: var(--text-3); }
+.wi.is-done .wi-title { color: var(--text-3); text-decoration: line-through; }
+.wi-time { color: var(--text-2); font-size: 12.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.wi-title { min-width: 0; overflow-wrap: anywhere; }
+.wi-len { color: var(--text-3); font-size: 12px; font-variant-numeric: tabular-nums; }
+.week-goals { display: flex; flex-direction: column; gap: 10px; }
+.week-goal { display: flex; flex-direction: column; gap: 6px; }
 .markers { display: flex; flex-direction: column; gap: 10px; }
 .marker-row { display: flex; flex-direction: column; gap: 6px; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
 .marker-date { display: flex; align-items: center; gap: 10px; }

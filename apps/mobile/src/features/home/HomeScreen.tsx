@@ -13,6 +13,7 @@ import { useDayPlan } from '@/features/planner/useDayPlan';
 import { setBlockStatus } from '@/features/planner/schedule';
 import { startFocus } from '@/features/focus/repo';
 import { useToday, useUserContext } from '@/hooks/useUser';
+import { WeekCard } from '@/features/week/WeekCard';
 import { Badge, Button, Card, Checkbox, EmptyState, Group, IconButton, ListRow, Row, Screen, Section, Text, Icon, space, useToast } from '@/ui';
 
 function greeting(hour: number, name: string | null): string {
@@ -151,6 +152,8 @@ export function HomeScreen() {
         )}
       </Card>
 
+      <WeekCard />
+
       {plan?.warnings.length || missed.length ? (
         <View style={{ gap: space.sm }}>
           {plan?.warnings.map((w) => (
@@ -182,7 +185,7 @@ export function HomeScreen() {
             ))}
           </View>
         ) : (
-          <EmptyState icon={Sunrise} title="A clear day" body="No commitments or planned work. Capture a task and it will be scheduled automatically." actionLabel="Capture something" onAction={() => router.push('/(app)/capture')} compact />
+          <EmptyState icon={Sunrise} title="A clear day" body="Nothing planned yet. Add your habits and this week’s goals and they go straight into your planner." actionLabel="Plan my week" onAction={() => router.push('/(app)/plan-week')} compact />
         )}
         {plan?.unscheduled.length ? (
           <View style={{ gap: space.xs }}>

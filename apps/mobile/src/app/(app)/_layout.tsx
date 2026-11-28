@@ -44,6 +44,7 @@ export default function AppLayout() {
         <Stack.Screen name="settings/categories" options={{ title: 'Categories' }} />
         <Stack.Screen name="settings/sync" options={{ title: 'Sync' }} />
         <Stack.Screen name="settings/notifications" options={{ title: 'Reminders' }} />
+        <Stack.Screen name="plan-week" options={{ title: 'Plan my week' }} />
         <Stack.Screen name="project/edit" options={{ presentation: 'modal', title: 'Project' }} />
         <Stack.Screen name="project/[id]" options={{ title: '' }} />
         <Stack.Screen name="video/[id]" options={{ title: 'Timelapse' }} />

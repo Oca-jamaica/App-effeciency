@@ -26,7 +26,7 @@ export type ToastFn = (msg: string, undo?: () => void) => void;
 export const ToastCtx = createContext<ToastFn>(() => undefined);
 export const useToast = () => useContext(ToastCtx);
 
-export type Route = { type: 'goal' | 'habit' | 'task' | 'project' | 'workout' | 'coll' | 'skill'; id: string } | null;
+export type Route = { type: 'goal' | 'habit' | 'task' | 'project' | 'workout' | 'coll' | 'skill' | 'week'; id: string } | null;
 export const NavCtx = createContext<{ open: (r: Route) => void; capture: () => void; go: (tab: string, sub?: string) => void }>({ open: () => undefined, capture: () => undefined, go: () => undefined });
 export const useNav = () => useContext(NavCtx);
 

@@ -16,6 +16,7 @@ import { FocusPane } from '@/features/focus/FocusScreen';
 import { TrainingPane } from '@/features/training/TrainingScreens';
 import { SocialPane } from '@/features/social/SocialPane';
 import { DayGrid } from './DayGrid';
+import { WeekDays } from '@/features/week/WeekDays';
 import { occurrencesInRange } from './events';
 import { moveBlock } from './schedule';
 import { clock } from './Timeline';
@@ -33,7 +34,7 @@ const TABS: { value: Tab; label: string }[] = [
 ];
 
 export function PlannerScreen() {
-  const params = useLocalSearchParams<{ tab?: string }>();
+  const params = useLocalSearchParams<{ tab?: string; view?: string }>();
   const [tab, setTab] = useState<Tab>((TABS.find((t) => t.value === params.tab)?.value ?? 'calendar') as Tab);
   useEffect(() => {
     const t = TABS.find((x) => x.value === params.tab);
@@ -54,15 +55,15 @@ export function PlannerScreen() {
         </View>
       }
     >
-      {tab === 'calendar' ? <CalendarPane /> : tab === 'tasks' ? <TasksPane /> : tab === 'focus' ? <FocusPane /> : tab === 'training' ? <TrainingPane /> : <SocialPane />}
+      {tab === 'calendar' ? <CalendarPane key={params.view ?? 'day'} initialMode={params.view === 'week' ? 'week' : 'day'} /> : tab === 'tasks' ? <TasksPane /> : tab === 'focus' ? <FocusPane /> : tab === 'training' ? <TrainingPane /> : <SocialPane />}
     </Screen>
   );
 }
 
-function CalendarPane() {
+function CalendarPane({ initialMode = 'day' }: { initialMode?: View3 }) {
   const ctx = useUserContext();
   const { today, now } = useToday(ctx.timeZone);
-  const [mode, setMode] = useState<View3>('day');
+  const [mode, setMode] = useState<View3>(initialMode);
   const [date, setDate] = useState(today);
   const step = (dir: number) => setDate((d) => (mode === 'day' ? addDays(d, dir) : mode === 'week' ? addDays(d, 7 * dir) : addMonths(d, dir)));
   const title =
@@ -84,7 +85,12 @@ function CalendarPane() {
         <IconButton icon={ChevronRight} label="Next" onPress={() => step(1)} />
       </Row>
       {mode === 'day' ? <DayPane date={date} today={today} now={now} /> : null}
-      {mode === 'week' ? <WeekPane date={date} today={today} onPick={(d) => { setDate(d); setMode('day'); }} /> : null}
+      {mode === 'week' ? (
+        <View style={{ gap: space.sm }}>
+          <Button label="Plan my week" variant="secondary" onPress={() => router.push('/(app)/plan-week')} />
+          <WeekDays from={startOfWeek(date, ctx.weekStartsOn)} to={addDays(startOfWeek(date, ctx.weekStartsOn), 6)} onPick={(d) => { setDate(d); setMode('day'); }} />
+        </View>
+      ) : null}
       {mode === 'month' ? <MonthPane date={date} today={today} onPick={(d) => { setDate(d); setMode('day'); }} /> : null}
     </View>
   );
@@ -139,57 +145,6 @@ function DayPane({ date, today, now }: { date: string; today: string; now: numbe
         }}
       />
       <BlockSheet block={selected} onClose={() => setSelected(null)} timeZone={ctx.timeZone} today={today} />
-    </View>
-  );
-}
-
-function WeekPane({ date, today, onPick }: { date: string; today: string; onPick: (d: string) => void }) {
-  const ctx = useUserContext();
-  const start = startOfWeek(date, ctx.weekStartsOn);
-  const end = addDays(start, 6);
-  const data = useLive(
-    async (s) => {
-      const [events, tasks, blocks] = await Promise.all([
-        occurrencesInRange(s, start, end, ctx.timeZone),
-        s.list<Task>('tasks', { where: "status NOT IN ('completed','cancelled') AND (due_date BETWEEN ? AND ? OR do_date BETWEEN ? AND ?)", params: [start, end, start, end] }),
-        s.list<ScheduleBlock>('schedule_blocks', { where: "block_date BETWEEN ? AND ? AND status NOT IN ('unplanned','skipped')", params: [start, end] }),
-      ]);
-      return { events, tasks, blocks };
-    },
-    [start, end, ctx.timeZone],
-    ['calendar_events', 'tasks', 'schedule_blocks'],
-  );
-  if (!data.data) return <LoadingState />;
-  return (
-    <View style={{ gap: space.sm }}>
-      {Array.from({ length: 7 }, (_, i) => addDays(start, i)).map((d) => {
-        const evs = data.data!.events.filter((o) => o.date === d);
-        const due = data.data!.tasks.filter((t) => t.due_date === d);
-        const planned = data.data!.blocks.filter((b) => b.block_date === d && b.kind === 'task').length;
-        return (
-          <Pressable key={d} accessibilityRole="button" onPress={() => onPick(d)} style={({ pressed }) => [styles.weekDay, pressed && { opacity: 0.7 }]}>
-            <View style={{ width: 52 }}>
-              <Text variant="captionStrong" tone={d === today ? 'accent' : 'secondary'}>
-                {new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short' })}
-              </Text>
-              <Text variant="numeric" tone={d === today ? 'accent' : 'primary'}>{Number(d.slice(8))}</Text>
-            </View>
-            <View style={{ flex: 1, gap: 4 }}>
-              {evs.slice(0, 3).map((o) => (
-                <Text key={o.key} variant="callout" numberOfLines={1}>
-                  <Text variant="caption" tone="secondary" tabular>{o.event.all_day ? 'All day ' : `${clock(o.start, ctx.timeZone)} `}</Text>
-                  {o.event.title}
-                </Text>
-              ))}
-              {evs.length > 3 ? <Text variant="caption" tone="tertiary">+{evs.length - 3} more</Text> : null}
-              {due.map((t) => (
-                <Text key={t.id} variant="caption" tone="warning" numberOfLines={1}>Due: {t.title}</Text>
-              ))}
-              {!evs.length && !due.length ? <Text variant="caption" tone="tertiary">{planned ? `${planned} planned block${planned === 1 ? '' : 's'}` : 'Free'}</Text> : null}
-            </View>
-          </Pressable>
-        );
-      })}
     </View>
   );
 }
