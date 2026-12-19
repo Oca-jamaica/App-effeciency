@@ -1,0 +1,19 @@
+{
+  "manifest_version": 3,
+  "name": "ASCEND — Week Planner",
+  "short_name": "ASCEND",
+  "version": "0.1.0",
+  "description": "Add to-dos with how long they take and how important they are. ASCEND fits them into your week around school, habits and goals.",
+  "action": {
+    "default_title": "ASCEND — add a to-do",
+    "default_popup": "popup.html",
+    "default_icon": { "16": "icons/16.png", "32": "icons/32.png", "48": "icons/48.png" }
+  },
+  "icons": { "16": "icons/16.png", "32": "icons/32.png", "48": "icons/48.png", "128": "icons/128.png" },
+  "background": { "service_worker": "background.js" },
+  "permissions": ["storage", "contextMenus"],
+  "commands": {
+    "_execute_action": { "suggested_key": { "default": "Alt+Shift+A" }, "description": "Open ASCEND to add a to-do" }
+  },
+  "minimum_chrome_version": "116"
+}

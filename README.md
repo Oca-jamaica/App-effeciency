@@ -21,6 +21,12 @@ proposes changes for the user to approve.
 Not yet tested on a physical device (no simulator is available where it was built) — see
 **Testing on your phone** below.
 
+## Chrome extension (the simplest way to use ASCEND)
+
+`apps/chrome-extension` is a lightweight week planner for Chrome: add to-dos with a length and priority,
+and they're planned into your week around school, weekly habits like piano, and goals. Install steps
+are in [apps/chrome-extension/README.md](apps/chrome-extension/README.md).
+
 ## Repository layout
 
 ```

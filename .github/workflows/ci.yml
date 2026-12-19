@@ -32,3 +32,10 @@ jobs:
       - name: Bundle for iOS and Android
         working-directory: apps/mobile
         run: npx expo export --platform ios --platform android --output-dir /tmp/expo-export
+      - name: Build the Chrome extension
+        run: npm run build --workspace @ascend/chrome-extension
+      - name: Upload the Chrome extension
+        uses: actions/upload-artifact@v4
+        with:
+          name: ascend-chrome-extension
+          path: apps/chrome-extension/dist/
