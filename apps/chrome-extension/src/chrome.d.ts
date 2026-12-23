@@ -11,6 +11,7 @@ declare namespace chrome {
   namespace runtime {
     function getURL(path: string): string;
     const onInstalled: { addListener(fn: () => void): void };
+    const onStartup: { addListener(fn: () => void): void } | undefined;
   }
   namespace tabs {
     function create(props: { url: string }): Promise<unknown>;
@@ -19,6 +20,9 @@ declare namespace chrome {
     function create(props: { id: string; title: string; contexts: string[] }): void;
     function removeAll(): Promise<void>;
     const onClicked: { addListener(fn: (info: { menuItemId: string | number; selectionText?: string }) => void): void };
+  }
+  namespace sidePanel {
+    function setPanelBehavior(behavior: { openPanelOnActionClick: boolean }): Promise<void>;
   }
   namespace action {
     function setBadgeText(details: { text: string }): Promise<void>;

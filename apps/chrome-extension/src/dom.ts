@@ -43,7 +43,7 @@ export function isEditing(root: Element): boolean {
   return !!a && root.contains(a) && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT');
 }
 
-export function chips<T extends string | number>(options: readonly { value: T; label: string }[], selected: T | readonly T[] | null, onPick: (v: T) => void, label: string): HTMLElement {
+export function chips<T extends string | number>(options: readonly { value: T; label: string }[], selected: T | readonly T[] | null, onPick: (v: T) => void, label?: string): HTMLElement {
   const isOn = (v: T) => (Array.isArray(selected) ? (selected as readonly T[]).includes(v) : selected === v);
   return h(
     'div',

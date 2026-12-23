@@ -10,7 +10,7 @@ const out = join(here, 'dist');
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 await build({
-  entryPoints: { popup: join(here, 'src/popup.ts'), week: join(here, 'src/week.ts'), background: join(here, 'src/background.ts') },
+  entryPoints: { panel: join(here, 'src/panel.ts'), planner: join(here, 'src/planner.ts'), background: join(here, 'src/background.ts') },
   outdir: out,
   bundle: true,
   format: 'iife',
@@ -20,11 +20,11 @@ await build({
 });
 cpSync(join(here, 'static'), out, { recursive: true });
 writeFileSync(join(out, 'manifest.json'), readFileSync(join(here, 'manifest.json')));
-const zip = join(here, 'ascend-extension.zip');
+const zip = join(here, 'planner-extension.zip');
 rmSync(zip, { force: true });
 try {
   execFileSync('zip', ['-qr', zip, '.'], { cwd: out });
   console.log(`built ${out} and ${zip}`);
 } catch {
-  console.log(`built ${out} (install "zip" to also make ascend-extension.zip)`);
+  console.log(`built ${out} (install "zip" to also make planner-extension.zip)`);
 }
