@@ -391,3 +391,9 @@ test('planDays: a week preview never plans the same work twice and spreads weekl
   const gymDays = week.filter((d) => d.plan.blocks.some((b) => b.habitId === 'gym')).length;
   assert.equal(gymDays, 3, 'a 3-times-a-week habit appears three times');
 });
+
+test('spread work can be shared across only the days it may use', () => {
+  // Tuesday, due Sunday: six days left, but only three of them may be used.
+  const weekly = task('lang', { estimatedMinutes: 180, splittable: true, dueDate: addDays(DATE, 5), spreadUntilDue: true, spreadDays: 3 });
+  assert.equal(taskMinutesIn(planDay(input({ tasks: [weekly] })), 'lang'), 60, '180 minutes over 3 usable days is an hour a day');
+});

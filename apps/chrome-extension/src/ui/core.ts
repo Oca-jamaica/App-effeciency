@@ -1,6 +1,6 @@
 /** The data, kept current: loads it, re-plans today, saves, and re-renders on any change (here or in another view). */
 import { addDays } from '../../../../packages/domain/src/index.ts';
-import { toast } from '../dom.ts';
+import { toast, type ToastAction } from '../dom.ts';
 import type { State } from '../model.ts';
 import { dateOf, localTimeZone, planWeek, replanToday, weekOf, type WeekPlan } from '../plan.ts';
 import { formatMinutes } from '../quickadd.ts';
@@ -11,8 +11,8 @@ export interface App {
   tz: string;
   now: () => number;
   today: () => string;
-  /** Changes the data, re-plans, saves and redraws. `undo` restores the given state from the toast. */
-  update: (fn: (s: State) => State, message?: string, undo?: State) => void;
+  /** Changes the data, re-plans, saves and redraws. Pass a previous state to offer Undo, or another action. */
+  update: (fn: (s: State) => State, message?: string, extra?: State | ToastAction) => void;
   /** The plan for the week starting `start` (cached until something changes). */
   week: (start: string) => WeekPlan;
 }
@@ -28,11 +28,13 @@ export async function startApp(render: (app: App) => void): Promise<App> {
     tz,
     now: () => Date.now(),
     today: () => dateOf(Date.now(), tz),
-    update(fn, message, undo) {
+    update(fn, message, extra) {
       app.state = replanToday(fn(app.state), Date.now(), tz);
       persist();
       render(app);
-      if (message) toast(message, undo ? () => app.update(() => undo) : undefined);
+      if (!message) return;
+      if (extra && 'label' in extra) toast(message, extra);
+      else toast(message, extra ? () => app.update(() => extra as State) : undefined);
     },
     week(start) {
       const key = `${version}:${Math.floor(Date.now() / 60_000)}`;
@@ -98,6 +100,12 @@ export function relDay(date: string, today: string, style: 'short' | 'long' = 's
   if (date === addDays(today, 1)) return 'Tomorrow';
   return fmtDay(date, { weekday: style });
 }
+
+/** "today", "tomorrow", or "Wed" — for the middle of a sentence. */
+export const relDayLower = (date: string, today: string): string => {
+  const r = relDay(date, today);
+  return r === 'Today' || r === 'Tomorrow' ? r.toLowerCase() : r;
+};
 
 export const DAY_OPTIONS = [1, 2, 3, 4, 5, 6, 0].map((d) => ({ value: d, label: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d]! }));
 

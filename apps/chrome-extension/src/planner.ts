@@ -1,9 +1,12 @@
 /** The full timetable: the whole week at a glance, in a tab of its own (still part of the extension). */
 import { addDays, parseTime, utcToLocalMinutes } from '../../../packages/domain/src/index.ts';
 import { h, isEditing, mount, svg } from './dom.ts';
-import { dur, fmtDay, fmtTime, startApp, thisWeekStart, weekLabel, type App } from './ui/core.ts';
-import { openItem, openRoutine, overflowNotice, preferencesView, quickAdd, sheet } from './ui/views.ts';
 import { minutesOf, type WeekPlan } from './plan.ts';
+import { quickAdd } from './ui/add.ts';
+import { dur, fmtDay, fmtTime, startApp, thisWeekStart, weekLabel, type App } from './ui/core.ts';
+import { overflowNotice } from './ui/days.ts';
+import { openItem, sheet } from './ui/kit.ts';
+import { settingsView } from './ui/settings.ts';
 
 const root = document.getElementById('app')!;
 const HOUR = 52;
@@ -16,7 +19,6 @@ function grid(app: App, week: WeekPlan): HTMLElement {
   const today = app.today();
   const now = app.now();
   const p = app.state.prefs;
-  // From the earliest working hour or commitment to the latest, so nothing is cut off.
   const all = week.days.flatMap((d) => d.items);
   const firstItem = all.length ? Math.min(...all.map((i) => utcToLocalMinutes(i.start, app.tz))) : 24 * 60;
   const lastItem = all.length ? Math.max(...all.map((i) => utcToLocalMinutes(i.end, app.tz) || 24 * 60)) : 0;
@@ -28,14 +30,16 @@ function grid(app: App, week: WeekPlan): HTMLElement {
   return h('div', { class: 'tt-grid', role: 'grid', 'aria-label': `Week of ${weekLabel(week.start)}` },
     h('div', { class: 'tt-head' }, h('div'), week.days.map((d) => {
       const work = d.items.filter((i) => i.kind !== 'commitment').reduce((m, i) => m + minutesOf(i), 0);
-      return h('div', { class: `tt-day${d.date === today ? ' today' : ''}` },
+      const marks = d.markers.filter((m) => m.kind !== 'due');
+      return h('div', { class: `tt-day${d.date === today ? ' today' : ''}${d.holiday ? ' holiday' : ''}` },
         h('span', { class: 'tt-dn' }, fmtDay(d.date, { weekday: 'short' })),
         h('span', { class: 'tt-dd' }, fmtDay(d.date, { day: 'numeric' })),
-        h('span', { class: 'tt-dl' }, work ? dur(work) : ''));
+        h('span', { class: 'tt-dl' }, work ? dur(work) : ''),
+        marks.map((m) => h('span', { class: `tt-mark m-${m.kind}`, title: m.title }, m.kind === 'holiday' ? m.title : `${m.kind === 'test' ? 'Test' : 'Milestone'}: ${m.title}`)));
     })),
     h('div', { class: 'tt-cols', style: { height: `${height}px` } },
       h('div', { class: 'tt-times' }, Array.from({ length: endH - startH }, (_, i) => h('span', { style: { top: `${i * HOUR}px` } }, hourLabel(startH + i)))),
-      week.days.map((d) => h('div', { class: `tt-col${d.date === today ? ' today' : ''}`, style: { backgroundSize: `100% ${HOUR}px` } },
+      week.days.map((d) => h('div', { class: `tt-col${d.date === today ? ' today' : ''}${d.holiday ? ' holiday' : ''}`, style: { backgroundSize: `100% ${HOUR}px` } },
         d.items.map((i) => {
           const top = Math.max(0, y(i.start));
           const bottom = Math.min(height, y(i.end));
@@ -57,7 +61,7 @@ function render(app: App): void {
     mount(root,
       h('header', { class: 'tt-top' },
         h('div', { class: 'brand' }, h('span', { class: 'mark' }, svg('M3 11.5 8 5.5l5 6', 14)), h('span', { class: 'brand-name' }, 'Planner')),
-        h('div', { class: 'tt-qa' }, quickAdd(app)),
+        h('div', { class: 'tt-qa' }, quickAdd(app, () => null).el),
         nav),
       body);
   }
@@ -66,12 +70,11 @@ function render(app: App): void {
     h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Previous week', onClick: () => { weekStart = addDays(weekStart!, -7); render(app); } }, svg('M10 3 5 8l5 5', 14)),
     h('button', { type: 'button', class: 'link', onClick: () => { weekStart = thisWeek; render(app); } }, weekStart === thisWeek ? `This week · ${weekLabel(weekStart)}` : weekLabel(weekStart)),
     h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Next week', onClick: () => { weekStart = addDays(weekStart!, 7); render(app); } }, svg('M6 3l5 5-5 5', 14)),
-    h('button', { type: 'button', class: 'btn', onClick: () => openRoutine(app) }, 'Habits & commitments'),
-    h('button', { type: 'button', class: 'btn', onClick: () => sheet('Preferences', preferencesView(app, week), { wide: true }) }, 'Preferences'));
+    h('button', { type: 'button', class: 'btn', onClick: () => sheet('Settings', settingsView(app, week), { wide: true }) }, 'Settings'));
   if (isEditing(body)) return;
   mount(body,
     overflowNotice(app, week),
-    h('div', { class: 'legend' }, h('span', { class: 'lg k-task' }, 'Tasks'), h('span', { class: 'lg k-habit' }, 'Habits'), h('span', { class: 'lg k-commitment' }, 'Commitments')),
+    h('div', { class: 'legend' }, h('span', { class: 'lg k-task' }, 'Tasks'), h('span', { class: 'lg k-homework' }, 'Homework'), h('span', { class: 'lg k-goal' }, 'Goals'), h('span', { class: 'lg k-habit' }, 'Habits'), h('span', { class: 'lg k-watch' }, 'To watch'), h('span', { class: 'lg k-commitment' }, 'Commitments')),
     h('div', { class: 'tt-wrap' }, grid(app, week)));
 }
 

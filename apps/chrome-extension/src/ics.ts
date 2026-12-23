@@ -34,7 +34,7 @@ export function toIcs(items: readonly PlanItem[], now: number): string {
       `DTSTART:${stamp(i.start)}`,
       `DTEND:${stamp(i.end)}`,
       fold(`SUMMARY:${escapeText(i.title)}`),
-      `DESCRIPTION:${i.kind === 'habit' ? 'Habit' : 'Task'} · planned by ASCEND`,
+      `DESCRIPTION:${i.kind.charAt(0).toUpperCase() + i.kind.slice(1)} · planned by ASCEND`,
       'END:VEVENT',
     );
   }

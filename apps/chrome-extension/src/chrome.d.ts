@@ -19,7 +19,7 @@ declare namespace chrome {
   namespace contextMenus {
     function create(props: { id: string; title: string; contexts: string[] }): void;
     function removeAll(): Promise<void>;
-    const onClicked: { addListener(fn: (info: { menuItemId: string | number; selectionText?: string }) => void): void };
+    const onClicked: { addListener(fn: (info: { menuItemId: string | number; selectionText?: string; pageUrl?: string; linkUrl?: string }, tab?: { title?: string; url?: string }) => void): void };
   }
   namespace sidePanel {
     function setPanelBehavior(behavior: { openPanelOnActionClick: boolean }): Promise<void>;

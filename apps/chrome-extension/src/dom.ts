@@ -79,11 +79,13 @@ export function svg(path: string, size = 12): SVGSVGElement {
 }
 
 let toastTimer: ReturnType<typeof setTimeout> | null = null;
-/** A short message at the bottom of the screen, with an optional Undo. */
-export function toast(message: string, undo?: () => void): void {
+export type ToastAction = { label: string; run: () => void };
+/** A short message at the bottom of the screen, with an optional action (Undo, Add a note…). */
+export function toast(message: string, action?: ToastAction | (() => void)): void {
   document.querySelector('.toast')?.remove();
   if (toastTimer) clearTimeout(toastTimer);
-  const el = h('div', { class: 'toast', role: 'status' }, h('span', null, message), undo ? h('button', { type: 'button', onClick: () => { undo(); el.remove(); } }, 'Undo') : null);
+  const act = typeof action === 'function' ? { label: 'Undo', run: action } : action;
+  const el = h('div', { class: 'toast', role: 'status' }, h('span', null, message), act ? h('button', { type: 'button', onClick: () => { el.remove(); act.run(); } }, act.label) : null);
   document.body.appendChild(el);
-  toastTimer = setTimeout(() => el.remove(), undo ? 5000 : 2600);
+  toastTimer = setTimeout(() => el.remove(), act ? 6000 : 2800);
 }

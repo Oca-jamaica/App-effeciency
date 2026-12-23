@@ -2,8 +2,8 @@
   "manifest_version": 3,
   "name": "Planner — Intelligent Weekly Planner",
   "short_name": "Planner",
-  "version": "0.2.0",
-  "description": "Add your tasks, habits and fixed commitments. Planner works out a realistic weekly timetable for you, around your hours and preferences.",
+  "version": "0.3.0",
+  "description": "Add tasks, homework, goals, habits and commitments. Planner works out a realistic weekly timetable around your hours, holidays and preferences.",
   "action": {
     "default_title": "Open Planner",
     "default_icon": { "16": "icons/16.png", "32": "icons/32.png", "48": "icons/48.png" }
@@ -11,7 +11,7 @@
   "side_panel": { "default_path": "panel.html" },
   "icons": { "16": "icons/16.png", "32": "icons/32.png", "48": "icons/48.png", "128": "icons/128.png" },
   "background": { "service_worker": "background.js" },
-  "permissions": ["storage", "sidePanel", "contextMenus"],
+  "permissions": ["storage", "sidePanel", "contextMenus", "activeTab"],
   "commands": {
     "_execute_action": { "suggested_key": { "default": "Alt+Shift+P" }, "description": "Open Planner" }
   },

@@ -24,7 +24,9 @@ Not yet tested on a physical device (no simulator is available where it was buil
 ## Chrome extension: Planner (the simplest way to use ASCEND)
 
 `apps/chrome-extension` is an intelligent weekly planner that lives in Chrome's side panel: add tasks,
-habits, fixed commitments and your preferences, and it builds a realistic weekly timetable around them.
+homework, goals (including tests to study for), habits, fixed commitments, holidays, videos to watch and
+your preferences, and it builds a realistic weekly timetable around them — with notes on what you did,
+habit and goal progress, and a monthly audit.
 Install steps are in [apps/chrome-extension/README.md](apps/chrome-extension/README.md).
 
 ## Repository layout

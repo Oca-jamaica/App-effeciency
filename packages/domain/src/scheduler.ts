@@ -103,6 +103,11 @@ export interface SchedulableTask {
    * "revise 3 hours this week"), instead of doing as much as possible as early as possible.
    */
   spreadUntilDue?: boolean;
+  /**
+   * With `spreadUntilDue`: how many days are left to share the work across, counting today, when not
+   * every day until the due date may be used (a goal worked on weekdays only). Defaults to every day.
+   */
+  spreadDays?: number;
 }
 
 export interface SchedulableHabit {
@@ -565,7 +570,7 @@ export function planDay(input: PlanInput): PlanResult {
     let today = full;
     if (t.spreadUntilDue && t.dueDate && t.dueDate > date) {
       const remainingWork = Math.max(0, estimate - t.recordedMinutes);
-      const daysLeft = diffDays(date, t.dueDate) + 1;
+      const daysLeft = Math.max(1, t.spreadDays ?? diffDays(date, t.dueDate) + 1);
       const session = Math.min(remainingWork, Math.max(t.minChunkMinutes, SPREAD_MIN_SESSION));
       const share = Math.min(remainingWork, Math.max(session, Math.ceil(remainingWork / daysLeft / SPREAD_STEP) * SPREAD_STEP));
       today = Math.min(full, Math.max(0, share - keptForTask));
